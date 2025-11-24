@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>SVM Visualization</title>
+  <style>
+    canvas { border: 1px solid #ccc; display: block; margin: 20px auto; }
+    .controls { text-align: center; margin: 10px; }
+    select, button { margin: 5px; }
+  </style>
+</head>
+<body>
+  <h2 style="text-align:center">SVM Interactive Demo</h2>
+  <div class="controls">
+    <button id="toggle">Đổi lớp (Red/Green)</button>
+    <button id="clear">Xóa</button>
+    <button id="train">Huấn luyện SVM</button>
+    <br>
+    <label>Kernel:
+      <select id="kernel">
+        <option value="linear">Linear</option>
+        <option value="rbf">RBF</option>
+        <option value="poly">Polynomial</option>
+        <option value="sigmoid">Sigmoid</option>
+      </select>
+    </label>
+    <label>C: <input type="number" id="C" value="1.0" step="0.1" min="0.01"></label>
+    <label>Gamma: <input type="text" id="gamma" value="scale"></label>
+    <label>Degree: <input type="number" id="degree" value="3" min="1" max="10"></label>
+    <label>Coef0: <input type="number" id="coef0" value="0" step="0.1"></label>
+  </div>
+  <canvas id="canvas" width="600" height="600"></canvas>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    let points = [];
+    let labels = [];
+    let currentLabel = 1;
+
+    document.getElementById("toggle").onclick = () => {
+      currentLabel = -currentLabel;
+      document.getElementById("toggle").textContent = 
+        currentLabel === 1 ? "Lớp: Red" : "Lớp: Green";
+    };
+
+    document.getElementById("clear").onclick = () => {
+      points = [];
+      labels = [];
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    };
+
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      points.push([x, y]);
+      labels.push(currentLabel);
+      drawPoint(x, y, currentLabel);
+    });
+
+    function drawPoint(x, y, label) {
+      ctx.fillStyle = label === 1 ? "red" : "green";
+      ctx.beginPath();
+      ctx.arc(x, y, 6, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.strokeStyle = "black";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    document.getElementById("train").onclick = async () => {
+      if (points.length === 0) return alert("Hãy thêm điểm trước!");
+
+      const kernel = document.getElementById("kernel").value;
+      const C = document.getElementById("C").value;
+      const gamma = document.getElementById("gamma").value;
+      const degree = document.getElementById("degree").value;
+      const coef0 = document.getElementById("coef0").value;
+
+      const res = await fetch("/train", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ points, labels, kernel, C, gamma, degree, coef0 })
+      });
+      const data = await res.json();
+      drawDecisionBoundary(data);
+    };
+
+    // VẼ CHÍNH XÁC DECISION BOUNDARY DÙNG CONTOUR TRACING
+    function drawDecisionBoundary(data) {
+      const { xx, yy, zz, support_vectors, x_min, x_max, y_min, y_max } = data;
+
+      const width = canvas.width;
+      const height = canvas.height;
+
+      function toCanvasX(x) { return (x - x_min) / (x_max - x_min) * width; }
+      function toCanvasY(y) { return (y - y_min) / (y_max - y_min) * height; }
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Vẽ lại các điểm
+      for (let i = 0; i < points.length; i++) {
+        drawPoint(points[i][0], points[i][1], labels[i]);
+      }
+
+      // VẼ DECISION BOUNDARY: tìm contour tại zz = 0
+      ctx.strokeStyle = "black";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+
+      const rows = zz.length;
+      const cols = zz[0].length;
+
+      let started = false;
+
+      // Duyệt từng ô nhỏ (i,j) -> (i+1,j+1)
+      for (let i = 0; i < rows - 1; i++) {
+        for (let j = 0; j < cols - 1; j++) {
+          const a = zz[i][j], b = zz[i][j+1], c = zz[i+1][j+1], d = zz[i+1][j];
+          const p00 = [xx[i][j], yy[i][j]];
+          const p10 = [xx[i][j+1], yy[i][j+1]];
+          const p11 = [xx[i+1][j+1], yy[i+1][j+1]];
+          const p01 = [xx[i+1][j], yy[i+1][j]];
+
+          const values = [a, b, c, d];
+          const points = [p00, p10, p11, p01];
+
+          // Tìm các cạnh cắt qua 0
+          const edges = [];
+          if (a * b < 0) edges.push([0, 1, interpolate(p00, p10, a, b)]);
+          if (b * c < 0) edges.push([1, 2, interpolate(p10, p11, b, c)]);
+          if (c * d < 0) edges.push([2, 3, interpolate(p11, p01, c, d)]);
+          if (d * a < 0) edges.push([3, 0, interpolate(p01, p00, d, a)]);
+
+          // Vẽ các đoạn cắt
+          for (const [i1, i2, mid] of edges) {
+            const x1 = toCanvasX(points[i1][0]), y1 = toCanvasY(points[i1][1]);
+            const x2 = toCanvasX(mid[0]), y2 = toCanvasY(mid[1]);
+            if (!started) {
+              ctx.moveTo(x1, y1);
+              ctx.lineTo(x2, y2);
+              started = true;
+            } else {
+              ctx.moveTo(x1, y1);
+              ctx.lineTo(x2, y2);
+            }
+          }
+        }
+      }
+      ctx.stroke();
+
+      // VẼ MARGIN: zz = ±1
+      ctx.strokeStyle = "rgba(0,0,0,0.3)";
+      ctx.lineWidth = 1;
+      drawContour(zz, xx, yy, 1.0, toCanvasX, toCanvasY);
+      drawContour(zz, xx, yy, -1.0, toCanvasX, toCanvasY);
+
+      // VẼ SUPPORT VECTORS
+      ctx.strokeStyle = "blue";
+      ctx.lineWidth = 3;
+      for (let v of support_vectors) {
+        const cx = toCanvasX(v[0]), cy = toCanvasY(v[1]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 10, 0, 2 * Math.PI);
+        ctx.stroke();
+      }
+    }
+
+    // Hàm nội suy điểm giữa 2 điểm theo giá trị hàm
+    function interpolate(p1, p2, v1, v2) {
+      if (Math.abs(v2 - v1) < 1e-8) return p1;
+      const t = -v1 / (v2 - v1);
+      return [p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1])];
+    }
+
+    // Vẽ contour cho giá trị target (dùng cho margin ±1)
+    function drawContour(zz, xx, yy, target, toX, toY) {
+      const rows = zz.length, cols = zz[0].length;
+      ctx.beginPath();
+      let started = false;
+
+      for (let i = 0; i < rows - 1; i++) {
+        for (let j = 0; j < cols - 1; j++) {
+          const a = zz[i][j] - target, b = zz[i][j+1] - target;
+          const c = zz[i+1][j+1] - target, d = zz[i+1][j] - target;
+          const p00 = [xx[i][j], yy[i][j]], p10 = [xx[i][j+1], yy[i][j+1]];
+          const p11 = [xx[i+1][j+1], yy[i+1][j+1]], p01 = [xx[i+1][j], yy[i+1][j]];
+
+          if (a * b < 0) drawLine(p00, p10, a, b, toX, toY);
+          if (b * c < 0) drawLine(p10, p11, b, c, toX, toY);
+          if (c * d < 0) drawLine(p11, p01, c, d, toX, toY);
+          if (d * a < 0) drawLine(p01, p00, d, a, toX, toY);
+        }
+      }
+      ctx.stroke();
+    }
+
+    function drawLine(p1, p2, v1, v2, toX, toY) {
+      const mid = interpolate(p1, p2, v1, v2);
+      const x1 = toX(p1[0]), y1 = toY(p1[1]);
+      const x2 = toX(mid[0]), y2 = toY(mid[1]);
+      if (ctx.currentPath?.length === 0 && !ctx.isPointInPath) {
+        ctx.moveTo(x1, y1);
+      }
+      ctx.lineTo(x2, y2);
+    }
+  </script>
+</body>
+</html>

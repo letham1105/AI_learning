@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Graph Traversal Visualization (DFS & BFS)</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.21.1/cytoscape.min.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f5f5f5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    #graph {
+      width: 80%;
+      height: 500px;
+      border: 2px solid #333;
+      margin-top: 10px;
+    }
+    .stack-box, .queue-box {
+      display: flex;
+      align-items: flex-end;
+      margin-top: 10px;
+    }
+    .stack-box .element, .queue-box .element {
+      width: 40px;
+      height: 40px;
+      margin: 2px;
+      background-color: #007BFF;
+      color: white;
+      font-weight: bold;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      border-radius: 4px;
+    }
+    .stack-box {
+      flex-direction: column-reverse;
+      border: 2px solid #000;
+      padding: 5px;
+      width: 60px;
+      min-height: 200px;
+    }
+    .queue-box {
+      flex-direction: row;
+      border: 2px solid #000;
+      padding: 5px 10px;
+      min-height: 60px;
+      min-width: 300px;
+      position: relative;
+      justify-content: flex-start;
+      margin-top: 20px; /* 👉 Dịch cả Queue xuống */
+    }
+    
+    .queue-box .element {
+      width: 40px;
+      height: 40px;
+      margin: 2px;
+      background-color: #4328bd;
+      border: 2px solid #4b2983;
+    }
+    .queue-box .label {
+      position: absolute;
+      font-size: 12px;
+      top: -250px;   /* 👉 Tăng khoảng cách để label không bị dính */
+      color: #555;
+    }
+    
+    .queue-box .front-label {
+      left: 5px;
+    }
+    .queue-box .back-label {
+      right: 5px;
+    }
+    .highlighted-node {
+      background-color: orange !important;
+    }
+    .highlighted-edge {
+      line-color: orange !important;
+      target-arrow-color: orange !important;
+    }
+  </style>
+</head>
+<body>
+
+<h2>Graph Traversal Visualization (DFS & BFS)</h2>
+
+<div id="controls">
+  Start Node: <input type="number" id="startNode" value="0" />
+  End Node: <input type="number" id="endNode" placeholder="Optional" />
+  Algorithm:
+  <select id="algorithm">
+    <option value="dfs">DFS</option>
+    <option value="bfs">BFS</option>
+  </select>
+  <button onclick="startTraversal()">Start</button>
+  <button onclick="stepBackward()">Step Back</button>
+  <button onclick="stepForward()">Step Forward</button>
+  <button onclick="runAllSteps()">Run All</button>
+  <button onclick="reset()">Reset</button>
+</div>
+
+<div id="graph"></div>
+
+<h3>Stack / Queue</h3>
+<div id="stackQueueDisplay"></div>
+
+<h4 id="actionDisplay" style="color:green;"></h4>
+
+<script>
+  const elements = [
+    { data: { id: '0', label: '0' } }, { data: { id: '1', label: '1' } },
+    { data: { id: '2', label: '2' } }, { data: { id: '3', label: '3' } },
+    { data: { id: '4', label: '4' } }, { data: { id: '5', label: '5' } },
+    { data: { id: '6', label: '6' } }, { data: { id: '7', label: '7' } },
+    { data: { id: 'e0-1', source: '0', target: '1' } },
+    { data: { id: 'e0-2', source: '0', target: '2' } },
+    { data: { id: 'e1-2', source: '1', target: '2' } },
+    { data: { id: 'e1-4', source: '1', target: '4' } },
+    { data: { id: 'e2-5', source: '2', target: '5' } },
+    { data: { id: 'e3-5', source: '3', target: '5' } },
+    { data: { id: 'e4-6', source: '4', target: '6' } },
+    { data: { id: 'e5-6', source: '5', target: '6' } },
+    { data: { id: 'e5-7', source: '5', target: '7' } },
+    { data: { id: 'e6-2', source: '6', target: '2' } }
+  ];
+
+  const cy = cytoscape({
+    container: document.getElementById('graph'),
+    elements: elements,
+    layout: { name: 'circle' },
+    style: [
+      {
+        selector: 'node',
+        style: {
+          'background-color': '#007BFF',
+          'label': 'data(label)',
+          'color': 'white',
+          'text-valign': 'center',
+          'text-halign': 'center'
+        }
+      },
+      {
+        selector: 'edge',
+        style: {
+          'width': 1.5,
+          'line-color': '#aaa',
+          'target-arrow-shape': 'triangle',
+          'target-arrow-color': '#aaa',
+          'arrow-scale': 1.2,
+          'curve-style': 'bezier'
+        }
+      },
+      {
+        selector: '.highlighted-node',
+        style: {
+          'background-color': 'orange'
+        }
+      },
+      {
+        selector: '.highlighted-edge',
+        style: {
+          'line-color': 'orange',
+          'target-arrow-color': 'orange'
+        }
+      }
+    ]
+  });
+
+  let steps = [];
+  let currentStep = 0;
+  let animationInterval = null;
+  let currentAlgo = '';
+
+  function startTraversal() {
+    reset();
+    const startNode = document.getElementById('startNode').value;
+    const endNode = document.getElementById('endNode').value;
+    const algo = document.getElementById('algorithm').value;
+    currentAlgo = algo;
+
+    let url = `/api/traversal?start=${startNode}&algo=${algo}`;
+    if (endNode !== '') url += `&end=${endNode}`;
+
+    fetch(url)
+      .then(res => res.json())
+      .then(data => {
+        steps = data;
+      });
+  }
+
+  function stepForward() {
+    if (currentStep < steps.length) {
+      renderStep(steps[currentStep]);
+      currentStep++;
+    }
+  }
+
+  function stepBackward() {
+    if (currentStep > 0) {
+      currentStep--;
+      renderStep(steps[currentStep]);
+    }
+  }
+
+  function runAllSteps() {
+    if (animationInterval) return;
+    animationInterval = setInterval(() => {
+      if (currentStep >= steps.length) {
+        clearInterval(animationInterval);
+        animationInterval = null;
+        return;
+      }
+      stepForward();
+    }, 800);
+  }
+
+  function renderStep(step) {
+    cy.$('*').removeClass('highlighted-node highlighted-edge');
+    cy.getElementById(step.node.toString()).addClass('highlighted-node');
+    highlightEdges(step.parent);
+    updateStackQueue(step.stack, step.queue);
+    document.getElementById('actionDisplay').innerText = `Action: ${step.action} | Node: ${step.node}`;
+  }
+
+  function highlightEdges(parent) {
+    cy.edges().removeClass('highlighted-edge');
+    for (let child in parent) {
+      const p = parent[child];
+      const edgeId = `e${p}-${child}`;
+      const edge = cy.getElementById(edgeId);
+      if (edge) edge.addClass('highlighted-edge');
+    }
+  }
+
+  function updateStackQueue(stack, queue) {
+    let html = '';
+    if (currentAlgo === 'dfs') {
+      html += `<div><b>Stack:</b><div class="stack-box">`;
+      for (let i = 0; i < stack.length; i++) {
+        html += `<div class="element">${stack[i]}</div>`;
+      }
+      html += `</div></div>`;
+    }
+    if (currentAlgo === 'bfs') {
+      html += `<div><b>Queue:</b><div class="queue-box">`;
+      for (let i = 0; i < queue.length; i++) {
+        html += `<div class="element">${queue[i]}</div>`;
+      }
+      html += `</div></div>`;
+    }
+    document.getElementById('stackQueueDisplay').innerHTML = html;
+  }
+
+  function reset() {
+    if (animationInterval) {
+      clearInterval(animationInterval);
+      animationInterval = null;
+    }
+    currentStep = 0;
+    steps = [];
+    cy.$('*').removeClass('highlighted-node highlighted-edge');
+    document.getElementById('stackQueueDisplay').innerHTML = '';
+    document.getElementById('actionDisplay').innerText = '';
+  }
+</script>
+
+</body>
+</html>

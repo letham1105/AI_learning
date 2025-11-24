@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Sudoku 6x6 Solver</title>
+  <style>
+    body { text-align: center; font-family: Arial, sans-serif; }
+    table { border-collapse: collapse; margin: 20px auto; }
+    td {
+      border: 1px solid #999;
+      width: 50px; height: 50px;
+      background-color: #ffcdd2;
+    }
+    input {
+      width: 48px; height: 48px;
+      text-align: center; font-size: 20px;
+      border: none; background: transparent;
+    }
+    select, button, label {
+      margin: 10px;
+      font-size: 16px;
+    }
+  </style>
+</head>
+<body>
+  <h2>Sudoku 6x6 Solver</h2>
+
+  <table id="sudoku">
+    <tbody>
+      <script>
+        for (let i = 0; i < 6; i++) {
+          document.write("<tr>");
+          for (let j = 0; j < 6; j++) {
+            document.write(`<td><input type="number" min="1" max="6" id="cell-${i}-${j}"></td>`);
+          }
+          document.write("</tr>");
+        }
+      </script>
+    </tbody>
+  </table>
+
+  <div>
+    <select id="method">
+      <option value="backtracking">Backtracking</option>
+      <option value="forward">Forward Checking</option>
+      <option value="ac3">Constraint Propagation (AC-3)</option>
+    </select>
+
+    <label>
+      <input type="checkbox" id="instant"> Giải ngay lập tức
+    </label>
+  </div>
+
+  <div>
+    <button onclick="solveSudoku()">Giải</button>
+    <button onclick="nextStep()" id="nextBtn" style="display:none;">Next Step</button>
+    <button onclick="resetPuzzle()">Reset</button>
+  </div>
+
+  <p id="stepInfo" style="font-weight: bold;"></p>
+
+  <script>
+    const originalPuzzle = [
+    [0, 0, 0, 0, 0, 6],
+    [0, 0, 0, 0, 0, 1],
+    [1, 0, 3, 0, 0, 0],
+    [0, 4, 0, 3, 0, 0],
+    [0, 0, 4, 0, 6, 0],
+    [0, 2, 0, 0, 5, 0]
+   ]
+   
+
+    let steps = [], stepIndex = 0;
+
+    window.onload = () => resetPuzzle();
+
+    function resetPuzzle() {
+      stepIndex = 0;
+      steps = [];
+      document.getElementById("stepInfo").textContent = "";
+      document.getElementById("nextBtn").style.display = "none";
+      document.getElementById("nextBtn").disabled = false;
+
+      for (let i = 0; i < 6; i++) {
+        for (let j = 0; j < 6; j++) {
+          const cell = document.getElementById(`cell-${i}-${j}`);
+          const value = originalPuzzle[i][j];
+          cell.value = value ? value : '';
+          cell.disabled = !!value;
+          cell.style.backgroundColor = value ? "#e0e0e0" : "#ffcdd2";
+        }
+      }
+    }
+
+    async function solveSudoku() {
+      const puzzle = [];
+      for (let i = 0; i < 6; i++) {
+        const row = [];
+        for (let j = 0; j < 6; j++) {
+          const val = document.getElementById(`cell-${i}-${j}`).value;
+          row.push(val ? parseInt(val) : 0);
+        }
+        puzzle.push(row);
+      }
+
+      const method = document.getElementById("method").value;
+      const instant = document.getElementById("instant").checked;
+
+      const response = await fetch('/solve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ puzzle, method })
+      });
+
+      const data = await response.json();
+      if (!data.solved) return alert("❌ Không tìm được lời giải!");
+
+      steps = data.steps;
+      stepIndex = 0;
+
+      if (instant) {
+        for (let i = 0; i < 6; i++) {
+          for (let j = 0; j < 6; j++) {
+            const cell = document.getElementById(`cell-${i}-${j}`);
+            cell.value = data.solution[i][j] !== 0 ? data.solution[i][j] : '';
+            cell.style.backgroundColor = "#b2dfdb";
+          }
+        }
+        document.getElementById("stepInfo").textContent = `✅ Tổng số bước: ${steps.length}`;
+      } else {
+        document.getElementById("stepInfo").textContent = `🔁 Tổng số bước: ${steps.length}`;
+        document.getElementById("nextBtn").style.display = "inline-block";
+      }
+    }
+
+    function nextStep() {
+      if (stepIndex >= steps.length) {
+        document.getElementById("stepInfo").textContent += " 🎉 Hoàn tất!";
+        document.getElementById("nextBtn").disabled = true;
+        return;
+      }
+      const step = steps[stepIndex];
+      const cell = document.getElementById(`cell-${step.row}-${step.col}`);
+      cell.value = step.value === 0 ? '' : step.value;
+      cell.style.backgroundColor = step.value === 0 ? '#ffcdd2' : '#b2dfdb';
+      stepIndex++;
+      document.getElementById("stepInfo").textContent = `🔁 Tổng số bước: ${steps.length} | 📍 Hiện tại: ${stepIndex}`;
+    }
+  </script>
+</body>
+</html>

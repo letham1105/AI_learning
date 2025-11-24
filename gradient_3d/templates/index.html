@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>3D Gradient Descent Demo</title>
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+  <style>
+    body { font-family: sans-serif; text-align: center; }
+    #plot { width: 80%; height: 600px; margin: auto; }
+  </style>
+</head>
+<body>
+  <h2>Gradient Descent 3D mô phỏng</h2>
+  <label>Learning rate: <input type="number" id="lr" step="0.05" value="0.1"></label>
+  <label>Số bước: <input type="number" id="steps" value="20"></label>
+  <button onclick="startGD()">Chạy</button>
+
+  <div id="plot"></div>
+
+  <script>
+    async function startGD() {
+      const lr = parseFloat(document.getElementById("lr").value);
+      const steps = parseInt(document.getElementById("steps").value);
+  
+      const res = await fetch("/gradient_descent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lr: lr, steps: steps })
+      });
+      const history = await res.json();
+  
+      drawPlot(history);
+    }
+  
+    function drawPlot(history) {
+      // --- tạo surface ---
+      const X = [], Y = [], Z = [];
+      for (let i = -5; i <= 5; i += 0.2) {
+        const rowX = [], rowY = [], rowZ = [];
+        for (let j = -5; j <= 5; j += 0.2) {
+          rowX.push(i);
+          rowY.push(j);
+          rowZ.push(i*i + j*j);
+        }
+        X.push(rowX);
+        Y.push(rowY);
+        Z.push(rowZ);
+      }
+  
+      const surface = {
+        type: 'surface',
+        x: X, y: Y, z: Z,
+        opacity: 0.7,
+        colorscale: 'Viridis'
+      };
+  
+      // trace rỗng để animate
+      const gdPath = {
+        type: 'scatter3d',
+        mode: 'lines+markers',
+        x: [],
+        y: [],
+        z: [],
+        line: { color: 'red', width: 5 },
+        marker: { size: 4, color: 'red' },
+        name: 'GD Path'
+      };
+  
+      Plotly.newPlot('plot', [surface, gdPath], {
+        scene: {
+          xaxis: { title: 'h1' },
+          yaxis: { title: 'h2' },
+          zaxis: { title: 'Cost' },
+          camera: {
+            eye: {x: 1.8, y: 1.2, z: 0.8}  // góc mặc định
+          }
+        }
+      });
+      
+  
+      // --- animate từng bước ---
+      let step = 0;
+      function animateStep() {
+        if (step < history.length) {
+          const p = history[step];
+          Plotly.extendTraces('plot', {
+            x: [[p.h1]],
+            y: [[p.h2]],
+            z: [[p.z]]
+          }, [1]); // trace index = 1 (gdPath)
+          step++;
+          setTimeout(animateStep, 500); // 500ms / step
+        }
+      }
+      animateStep();
+    }
+  </script>
+  
+</body>
+</html>

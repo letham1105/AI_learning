@@ -1,0 +1,882 @@
+<!-- <!DOCTYPE html>
+<html>
+<head>
+  <title>Đồ họa UCS - Greedy - A*</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.21.1/cytoscape.min.js"></script>
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-family: Arial, sans-serif;
+      background-color: #f6f6f6;
+    }
+
+    h2 {
+      margin-top: 20px;
+    }
+
+    .control-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin: 15px 0;
+    }
+
+    .control-bar select,
+    .control-bar button {
+      padding: 6px 10px;
+      font-size: 14px;
+    }
+
+    #cy {
+      width: 1000px;
+      height: 600px;
+      border: 1px solid #ccc;
+      background-color: #fff;
+    }
+  </style>
+</head>
+<body>
+  <h2>Chọn thuật toán và điểm xuất phát / kết thúc:</h2>
+
+  <div class="control-bar">
+    <label>Start Node:</label>
+    <select id="start"></select>
+
+    <label>Goal Node:</label>
+    <select id="goal"></select>
+
+    <label>Algorithm:</label>
+    <select id="algo">
+      <option value="ucs">Uniform Cost Search (UCS)</option>
+      <option value="greedy">Greedy Best-First Search</option>
+      <option value="astar">A*</option>
+    </select>
+
+    <button onclick="loadSteps()">Start</button>
+    <button onclick="runAll()">Run All</button>
+    <button onclick="nextStep()">Next Step</button>
+    <button onclick="resetGraph()">Reset</button>
+  </div>
+
+  <div id="cy"></div>
+
+  <script>
+    const heuristics = {
+      A: 7, B: 6, C: 2, D: 1, E: 5, F: 3, G: 0
+    };
+
+    const edgesData = [
+      { source: 'A', target: 'B', weight: 1 },
+      { source: 'A', target: 'C', weight: 4 },
+      { source: 'B', target: 'C', weight: 2 },
+      { source: 'C', target: 'B', weight: 2 },
+      { source: 'B', target: 'D', weight: 5 },
+      { source: 'C', target: 'D', weight: 1 },
+      { source: 'D', target: 'G', weight: 3 },
+      { source: 'E', target: 'B', weight: 3 },
+      { source: 'E', target: 'G', weight: 1 },
+      { source: 'F', target: 'G', weight: 2 }
+    ];
+
+    const nodePositions = {
+      A: { x: 100, y: 100 },
+      B: { x: 400, y: 200 },
+      C: { x: 100, y: 300 },
+      D: { x: 400, y: 400 },
+      E: { x: 400, y: 50 },
+      F: { x: 700, y: 50 },
+      G: { x: 700, y: 300 }
+    };
+
+    const cy = cytoscape({
+      container: document.getElementById('cy'),
+      elements: [],
+      style: [
+        {
+          selector: 'node',
+          style: {
+            'label': 'data(label)',
+            'background-color': '#3b5bdb',
+            'color': '#fff',
+            'text-valign': 'center',
+            'text-halign': 'center',
+            'font-size': '16px',
+            'width': 40,
+            'height': 40
+          }
+        },
+        {
+          selector: 'edge',
+          style: {
+            'width': 3,
+            'line-color': '#999',
+            'target-arrow-shape': 'triangle',       // Mũi tên 1 chiều
+            'target-arrow-color': '#999',
+            'source-arrow-shape': 'none',           // Không có mũi tên đầu source
+            'arrow-scale': 1.2,                     // Tăng size mũi tên
+            'curve-style': 'bezier'                 // Hiển thị cong nhẹ nếu có nhiều cạnh
+          }
+        },
+        
+        
+        {
+          selector: '.heuristic-label',
+          style: {
+            'shape': 'none',
+            'background-opacity': 0,
+            'label': 'data(label)',
+            'color': '#000',
+            'font-size': '14px',
+            'text-valign': 'center',
+            'text-halign': 'center',
+            'display': 'element'
+          }
+        },
+        {
+          selector: '.cost-label',
+          style: {
+            'shape': 'none',
+            'background-opacity': 0,
+            'label': 'data(label)',
+            'color': '#555',
+            'font-size': '12px',
+            'text-valign': 'center',
+            'text-halign': 'center',
+            'display': 'element'
+          }
+        }
+      ],
+      layout: { name: 'preset' }
+    });
+
+    // Add nodes
+    Object.entries(nodePositions).forEach(([id, pos]) => {
+      cy.add({ group: 'nodes', data: { id, label: id }, position: pos });
+      cy.add({
+        group: 'nodes',
+        data: { id: `h-${id}`, label: `h=${heuristics[id]}` },
+        position: { x: pos.x + 25, y: pos.y - 25 },
+        selectable: false,
+        grabbable: false,
+        classes: 'heuristic-label'
+      });
+    });
+
+    // Add edges and cost labels
+    edgesData.forEach((edge, index) => {
+      const { source, target, weight } = edge;
+      cy.add({ group: 'edges', data: { id: `edge-${source}-${target}`, source, target } });
+
+      const pos1 = nodePositions[source];
+      const pos2 = nodePositions[target];
+      const midX = (pos1.x + pos2.x) / 2;
+      const midY = (pos1.y + pos2.y) / 2;
+
+      cy.add({
+        group: 'nodes',
+        data: { id: `cost-${index}`, label: `${weight}` },
+        position: { x: midX, y: midY - 10 },
+        selectable: false,
+        grabbable: false,
+        classes: 'cost-label'
+      });
+    });
+
+    // Populate dropdowns
+    const startSelect = document.getElementById('start');
+    const goalSelect = document.getElementById('goal');
+    Object.keys(nodePositions).forEach(id => {
+      const opt1 = document.createElement('option');
+      opt1.value = id;
+      opt1.textContent = id;
+      startSelect.appendChild(opt1.cloneNode(true));
+      goalSelect.appendChild(opt1);
+    });
+    goalSelect.value = 'G';
+
+    function toggleLabels() {
+      const algo = document.getElementById('algo').value;
+      const showH = (algo === 'greedy' || algo === 'astar');
+      const showCost = (algo === 'ucs' || algo === 'astar');
+
+      cy.nodes().forEach(n => {
+        if (n.id().startsWith('h-')) {
+          n.style('display', showH ? 'element' : 'none');
+        }
+        if (n.id().startsWith('cost-')) {
+          n.style('display', showCost ? 'element' : 'none');
+        }
+      });
+    }
+
+    document.getElementById('algo').addEventListener('change', toggleLabels);
+    toggleLabels();
+
+    let steps = [];
+    let currentStep = 0;
+
+    async function loadSteps() {
+      const algo = document.getElementById('algo').value;
+      const start = document.getElementById('start').value;
+      const goal = document.getElementById('goal').value;
+
+      const res = await fetch(`/api/search?algo=${algo}&start=${start}&goal=${goal}`);
+      steps = await res.json();
+      currentStep = 0;
+      resetGraph();
+      toggleLabels();
+      alert("Steps loaded! Bấm Run All hoặc Next Step.");
+    }
+
+    async function runAll() {
+      if (steps.length === 0) await loadSteps();
+      for (let i = 0; i < steps.length; i++) {
+        highlightStep(i);
+        await new Promise(r => setTimeout(r, 700));
+      }
+    }
+
+    async function nextStep() {
+      if (steps.length === 0) await loadSteps();
+      if (currentStep < steps.length) {
+        highlightStep(currentStep);
+        currentStep++;
+      } else {
+        alert('Hết steps!');
+      }
+    }
+
+    function highlightStep(stepIndex) {
+      const step = steps[stepIndex];
+      const nodeId = step.node;
+      const path = step.path;
+
+      const node = cy.getElementById(nodeId);
+      if (node) node.style('background-color', 'red');
+
+      if (path.length >= 2) {
+        const from = path[path.length - 2];
+        const to = nodeId;
+        const edge1 = cy.getElementById(`edge-${from}-${to}`);
+        const edge2 = cy.getElementById(`edge-${to}-${from}`);
+        const edge = edge1.length ? edge1 : edge2;
+        if (edge) {
+          edge.style('line-color', 'green');
+          edge.style('target-arrow-color', 'green');
+        }
+      }
+    }
+
+    function resetGraph() {
+      cy.nodes().forEach(n => {
+        if (!n.id().startsWith('h-') && !n.id().startsWith('cost-')) {
+          n.style('background-color', '#3b5bdb');
+        }
+      });
+      cy.edges().forEach(e => {
+        e.style('line-color', '#ccc');
+        e.style('target-arrow-color', '#ccc');
+      });
+    }
+  </script>
+</body>
+</html> -->
+<!-- <!DOCTYPE html>
+<html>
+<head>
+  <title>Đồ họa UCS - Greedy - A*</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.21.1/cytoscape.min.js"></script>
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-family: Arial, sans-serif;
+      background-color: #f6f6f6;
+    }
+
+    h2 {
+      margin-top: 20px;
+    }
+
+    .control-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin: 15px 0;
+    }
+
+    .control-bar select,
+    .control-bar button {
+      padding: 6px 10px;
+      font-size: 14px;
+    }
+
+    #cy {
+      width: 1000px;
+      height: 600px;
+      border: 1px solid #ccc;
+      background-color: #fff;
+    }
+  </style>
+</head>
+<body>
+  <h2>Chọn thuật toán và điểm xuất phát / kết thúc:</h2>
+
+  <div class="control-bar">
+    <label>Start Node:</label>
+    <select id="start"></select>
+
+    <label>Goal Node:</label>
+    <select id="goal"></select>
+
+    <label>Algorithm:</label>
+    <select id="algo">
+      <option value="ucs">Uniform Cost Search (UCS)</option>
+      <option value="greedy">Greedy Best-First Search</option>
+      <option value="astar">A*</option>
+    </select>
+
+    <button onclick="loadSteps()">Start</button>
+    <button onclick="runAll()">Run All</button>
+    <button onclick="nextStep()">Next Step</button>
+    <button onclick="resetGraph()">Reset</button>
+  </div>
+
+  <div id="cy"></div>
+
+  <script>
+    const heuristics = {
+      A: 7, B: 6, C: 2, D: 1, E: 5, F: 3, G: 0
+    };
+
+    const edgesData = [
+      { source: 'A', target: 'B', weight: 1 },
+      { source: 'A', target: 'C', weight: 4 },
+      { source: 'A', target: 'E', weight: 10 },  // <-- thiếu cái này
+      { source: 'B', target: 'C', weight: 2 },
+      { source: 'C', target: 'D', weight: 1 },
+      { source: 'B', target: 'D', weight: 5 },
+      { source: 'D', target: 'G', weight: 3 },
+      { source: 'E', target: 'B', weight: 3 },
+      { source: 'E', target: 'G', weight: 1 },
+      { source: 'F', target: 'G', weight: 2 }
+    ];
+
+    const nodePositions = {
+      A: { x: 100, y: 100 },
+      B: { x: 400, y: 200 },
+      C: { x: 100, y: 300 },
+      D: { x: 400, y: 400 },
+      E: { x: 400, y: 50 },
+      F: { x: 700, y: 50 },
+      G: { x: 700, y: 300 }
+    };
+
+    const cy = cytoscape({
+      container: document.getElementById('cy'),
+      elements: [],
+      style: [
+        {
+          selector: 'node',
+          style: {
+            'label': 'data(label)',
+            'background-color': '#3b5bdb',
+            'color': '#fff',
+            'text-valign': 'center',
+            'text-halign': 'center',
+            'font-size': '16px',
+            'width': 40,
+            'height': 40
+          }
+        },
+        {
+          selector: 'edge',
+          style: {
+            'width': 3,
+            'line-color': '#999',
+            'target-arrow-shape': 'triangle',
+            'target-arrow-color': '#999',
+            'arrow-scale': 1.5,
+            'curve-style': 'bezier'
+          }
+        },
+        {
+          selector: '.heuristic-label',
+          style: {
+            'shape': 'none',
+            'background-opacity': 0,
+            'label': 'data(label)',
+            'color': '#000',
+            'font-size': '14px',
+            'text-valign': 'center',
+            'text-halign': 'center',
+            'display': 'element'
+          }
+        },
+        {
+          selector: '.cost-label',
+          style: {
+            'shape': 'none',
+            'background-opacity': 0,
+            'label': 'data(label)',
+            'color': '#555',
+            'font-size': '12px',
+            'text-valign': 'center',
+            'text-halign': 'center',
+            'display': 'element'
+          }
+        }
+      ],
+      layout: { name: 'preset' }
+    });
+
+    // Add nodes
+    Object.entries(nodePositions).forEach(([id, pos]) => {
+      cy.add({ group: 'nodes', data: { id, label: id }, position: pos });
+      cy.add({
+        group: 'nodes',
+        data: { id: `h-${id}`, label: `h=${heuristics[id]}` },
+        position: { x: pos.x + 25, y: pos.y - 25 },
+        selectable: false,
+        grabbable: false,
+        classes: 'heuristic-label'
+      });
+    });
+
+    // Add edges and cost labels
+    edgesData.forEach((edge, index) => {
+      const { source, target, weight } = edge;
+      cy.add({ group: 'edges', data: { id: `edge-${source}-${target}`, source, target } });
+
+      const pos1 = nodePositions[source];
+      const pos2 = nodePositions[target];
+      const midX = (pos1.x + pos2.x) / 2;
+      const midY = (pos1.y + pos2.y) / 2;
+
+      cy.add({
+        group: 'nodes',
+        data: { id: `cost-${index}`, label: `${weight}` },
+        position: { x: midX, y: midY - 10 },
+        selectable: false,
+        grabbable: false,
+        classes: 'cost-label'
+      });
+    });
+
+    // Populate dropdowns
+    const startSelect = document.getElementById('start');
+    const goalSelect = document.getElementById('goal');
+    Object.keys(nodePositions).forEach(id => {
+      const opt1 = document.createElement('option');
+      opt1.value = id;
+      opt1.textContent = id;
+      startSelect.appendChild(opt1.cloneNode(true));
+      goalSelect.appendChild(opt1);
+    });
+    goalSelect.value = 'G';
+
+    function toggleLabels() {
+      const algo = document.getElementById('algo').value;
+      const showH = (algo === 'greedy' || algo === 'astar');
+      const showCost = (algo === 'ucs' || algo === 'astar');
+
+      cy.nodes().forEach(n => {
+        if (n.id().startsWith('h-')) {
+          n.style('display', showH ? 'element' : 'none');
+        }
+        if (n.id().startsWith('cost-')) {
+          n.style('display', showCost ? 'element' : 'none');
+        }
+      });
+    }
+
+    document.getElementById('algo').addEventListener('change', toggleLabels);
+    toggleLabels();
+
+    let steps = [];
+    let currentStep = 0;
+    let finalPath = [];
+
+    async function loadSteps() {
+      const algo = document.getElementById('algo').value;
+      const start = document.getElementById('start').value;
+      const goal = document.getElementById('goal').value;
+
+      const res = await fetch(`/api/search?algo=${algo}&start=${start}&goal=${goal}`);
+      steps = await res.json();
+      currentStep = 0;
+      finalPath = [];
+      resetGraph();
+      toggleLabels();
+      alert("Steps loaded! Bấm Run All hoặc Next Step.");
+    }
+
+    async function runAll() {
+      if (steps.length === 0) await loadSteps();
+
+      for (let i = 0; i < steps.length; i++) {
+        const step = steps[i];
+        const node = cy.getElementById(step.node);
+        if (node) node.style('background-color', 'red');
+
+        if (step.node === document.getElementById('goal').value) {
+          finalPath = step.path;
+          break;
+        }
+
+        await new Promise(r => setTimeout(r, 500));
+      }
+
+      highlightFinalPath();
+    }
+
+    async function nextStep() {
+      if (steps.length === 0) await loadSteps();
+      if (currentStep < steps.length) {
+        const step = steps[currentStep];
+        const node = cy.getElementById(step.node);
+        if (node) node.style('background-color', 'red');
+        currentStep++;
+
+        if (step.node === document.getElementById('goal').value) {
+          finalPath = step.path;
+          highlightFinalPath();
+        }
+      } else {
+        alert('Hết steps!');
+      }
+    }
+
+    function highlightFinalPath() {
+      for (let i = 0; i < finalPath.length - 1; i++) {
+        const from = finalPath[i];
+        const to = finalPath[i + 1];
+        const edge = cy.getElementById(`edge-${from}-${to}`);
+        if (edge) {
+          edge.style('line-color', 'green');
+          edge.style('target-arrow-color', 'green');
+        }
+      }
+    }
+
+    function resetGraph() {
+      cy.nodes().forEach(n => {
+        if (!n.id().startsWith('h-') && !n.id().startsWith('cost-')) {
+          n.style('background-color', '#3b5bdb');
+        }
+      });
+      cy.edges().forEach(e => {
+        e.style('line-color', '#999');
+        e.style('target-arrow-color', '#999');
+      });
+    }
+  </script>
+</body>
+</html> -->
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Đồ họa UCS - Greedy - A*</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.21.1/cytoscape.min.js"></script>
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-family: Arial, sans-serif;
+      background-color: #f6f6f6;
+    }
+
+    h2 {
+      margin-top: 20px;
+    }
+
+    .control-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin: 15px 0;
+    }
+
+    .control-bar select,
+    .control-bar button {
+      padding: 6px 10px;
+      font-size: 14px;
+    }
+
+    #cy {
+      width: 1000px;
+      height: 600px;
+      border: 1px solid #ccc;
+      background-color: #fff;
+    }
+  </style>
+</head>
+<body>
+  <h2>Chọn thuật toán và điểm xuất phát / kết thúc:</h2>
+
+  <div class="control-bar">
+    <label>Start Node:</label>
+    <select id="start"></select>
+
+    <label>Goal Node:</label>
+    <select id="goal"></select>
+
+    <label>Algorithm:</label>
+    <select id="algo">
+      <option value="ucs">Uniform Cost Search (UCS)</option>
+      <option value="greedy">Greedy Best-First Search</option>
+      <option value="astar">A*</option>
+    </select>
+
+    <button onclick="loadSteps()">Start</button>
+    <button onclick="runAll()">Run All</button>
+    <button onclick="nextStep()">Next Step</button>
+    <button onclick="resetGraph()">Reset</button>
+  </div>
+
+  <div id="cy"></div>
+
+  <script>
+    const heuristics = {
+      A: 7, B: 6, C: 2, D: 1, E: 5, F: 3, G: 0
+    };
+
+    const edgesData = [
+      { source: 'A', target: 'B', weight: 1 },
+      { source: 'A', target: 'C', weight: 4 },
+      { source: 'B', target: 'C', weight: 2 },
+      { source: 'C', target: 'D', weight: 1 },
+      { source: 'B', target: 'D', weight: 5 },
+      { source: 'D', target: 'G', weight: 3 },
+      { source: 'E', target: 'B', weight: 3 },
+      { source: 'E', target: 'G', weight: 1 },
+      { source: 'F', target: 'G', weight: 2 }
+    ];
+
+    const nodePositions = {
+      A: { x: 100, y: 100 },
+      B: { x: 400, y: 200 },
+      C: { x: 100, y: 300 },
+      D: { x: 400, y: 400 },
+      E: { x: 400, y: 50 },
+      F: { x: 700, y: 50 },
+      G: { x: 700, y: 300 }
+    };
+
+    const cy = cytoscape({
+      container: document.getElementById('cy'),
+      elements: [],
+      style: [
+        {
+          selector: 'node',
+          style: {
+            'label': 'data(label)',
+            'background-color': '#3b5bdb',
+            'color': '#fff',
+            'text-valign': 'center',
+            'text-halign': 'center',
+            'font-size': '16px',
+            'width': 40,
+            'height': 40
+          }
+        },
+        {
+          selector: 'edge',
+          style: {
+            'width': 3,
+            'line-color': '#999',
+            'target-arrow-shape': 'triangle',
+            'target-arrow-color': '#999',
+            'arrow-scale': 1.5,
+            'curve-style': 'bezier'
+          }
+        },
+        {
+          selector: '.heuristic-label',
+          style: {
+            'shape': 'none',
+            'background-opacity': 0,
+            'label': 'data(label)',
+            'color': '#000',
+            'font-size': '14px',
+            'text-valign': 'center',
+            'text-halign': 'center',
+            'display': 'element'
+          }
+        },
+        {
+          selector: '.cost-label',
+          style: {
+            'shape': 'none',
+            'background-opacity': 0,
+            'label': 'data(label)',
+            'color': '#555',
+            'font-size': '12px',
+            'text-valign': 'center',
+            'text-halign': 'center',
+            'display': 'element'
+          }
+        }
+      ],
+      layout: { name: 'preset' }
+    });
+
+    // Add nodes and heuristic labels
+    Object.entries(nodePositions).forEach(([id, pos]) => {
+      cy.add({ group: 'nodes', data: { id, label: id }, position: pos });
+      cy.add({
+        group: 'nodes',
+        data: { id: `h-${id}`, label: `h=${heuristics[id]}` },
+        position: { x: pos.x + 25, y: pos.y - 25 },
+        selectable: false,
+        grabbable: false,
+        classes: 'heuristic-label'
+      });
+    });
+
+    // Add edges and cost labels
+    edgesData.forEach((edge, index) => {
+      const { source, target, weight } = edge;
+      cy.add({ group: 'edges', data: { id: `edge-${source}-${target}`, source, target } });
+
+      const pos1 = nodePositions[source];
+      const pos2 = nodePositions[target];
+      const midX = (pos1.x + pos2.x) / 2;
+      const midY = (pos1.y + pos2.y) / 2;
+
+      cy.add({
+        group: 'nodes',
+        data: { id: `cost-${index}`, label: `${weight}` },
+        position: { x: midX, y: midY - 10 },
+        selectable: false,
+        grabbable: false,
+        classes: 'cost-label'
+      });
+    });
+
+    // Populate dropdowns
+    const startSelect = document.getElementById('start');
+    const goalSelect = document.getElementById('goal');
+    Object.keys(nodePositions).forEach(id => {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = id;
+      startSelect.appendChild(opt.cloneNode(true));
+      goalSelect.appendChild(opt);
+    });
+    goalSelect.value = 'G';
+
+    function toggleLabels() {
+      const algo = document.getElementById('algo').value;
+      const showH = (algo === 'greedy' || algo === 'astar');
+      const showCost = (algo === 'ucs' || algo === 'astar');
+
+      cy.nodes().forEach(n => {
+        if (n.id().startsWith('h-')) {
+          n.style('display', showH ? 'element' : 'none');
+        }
+        if (n.id().startsWith('cost-')) {
+          n.style('display', showCost ? 'element' : 'none');
+        }
+      });
+    }
+
+    document.getElementById('algo').addEventListener('change', toggleLabels);
+    toggleLabels();
+
+    let steps = [];
+    let currentStep = 0;
+    let finalPath = [];
+
+    async function loadSteps() {
+      const algo = document.getElementById('algo').value;
+      const start = document.getElementById('start').value;
+      const goal = document.getElementById('goal').value;
+
+      const res = await fetch(`/api/search?algo=${algo}&start=${start}&goal=${goal}`);
+      const data = await res.json();
+      steps = data.steps;
+      finalPath = data.final_path;
+      currentStep = 0;
+      resetGraph();
+      toggleLabels();
+      alert("Steps loaded! Bấm Run All hoặc Next Step.");
+    }
+
+    async function runAll() {
+      if (steps.length === 0) await loadSteps();
+
+      for (let i = 0; i < steps.length; i++) {
+        const step = steps[i];
+        const node = cy.getElementById(step.node);
+        if (node) node.style('background-color', 'red');
+        await new Promise(r => setTimeout(r, 500));
+      }
+
+      highlightFinalPath();
+    }
+
+    async function nextStep() {
+      if (steps.length === 0) await loadSteps();
+
+      if (currentStep < steps.length) {
+        const step = steps[currentStep];
+        const node = cy.getElementById(step.node);
+        if (node) node.style('background-color', 'red');
+        currentStep++;
+        if (currentStep === steps.length) {
+          highlightFinalPath();
+        }
+      } else {
+        alert("Hết steps!");
+      }
+    }
+
+    function highlightFinalPath() {
+      for (let i = 0; i < finalPath.length - 1; i++) {
+        const from = finalPath[i];
+        const to = finalPath[i + 1];
+    
+        // Thử tìm cạnh đúng chiều
+        let edge = cy.getElementById(`edge-${from}-${to}`);
+    
+        // Nếu không tồn tại → thử chiều ngược
+        if (!edge || edge.length === 0) {
+          edge = cy.getElementById(`edge-${to}-${from}`);
+        }
+    
+        // Nếu có cạnh thì highlight
+        if (edge && edge.length > 0) {
+          edge.style('line-color', 'green');
+          edge.style('target-arrow-color', 'green');
+        } else {
+          console.warn(`Không tìm thấy cạnh giữa ${from} và ${to}`);
+        }
+      }
+    }
+    
+    
+    function resetGraph() {
+      cy.nodes().forEach(n => {
+        if (!n.id().startsWith('h-') && !n.id().startsWith('cost-')) {
+          n.style('background-color', '#3b5bdb');
+        }
+      });
+      cy.edges().forEach(e => {
+        e.style('line-color', '#999');
+        e.style('target-arrow-color', '#999');
+      });
+    }
+  </script>
+</body>
+</html>

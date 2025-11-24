@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Graph Traversal Visualization (Python Backend)</title>
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+        }
+
+        #graph-container {
+            width: 90%;
+            height: 600px;
+            margin: 20px auto;
+            border: 2px solid #007BFF;
+            border-radius: 10px;
+            background-color: #fff;
+        }
+
+        .button-container {
+            text-align: center;
+            margin-top: 10px;
+        }
+
+        button {
+            margin: 5px;
+            padding: 10px 20px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            border: none;
+            background-color: #007BFF;
+            color: white;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        #status {
+            text-align: center;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1 style="text-align:center;">Graph Traversal Visualization (DFS & BFS from Python)</h1>
+    <div id="graph-container"></div>
+    <div class="button-container">
+        <button onclick="startDFS()">Start DFS</button>
+        <button onclick="startBFS()">Start BFS</button>
+        <button onclick="resetGraph()">Reset</button>
+    </div>
+    <div id="status"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.21.1/cytoscape.min.js"></script>
+    <script>
+        const elements = [
+            { data: { id: '0', label: '0' } },
+            { data: { id: '1', label: '1' } },
+            { data: { id: '2', label: '2' } },
+            { data: { id: '3', label: '3' } },
+            { data: { id: '4', label: '4' } },
+            { data: { id: '5', label: '5' } },
+            { data: { id: '6', label: '6' } },
+            { data: { id: '7', label: '7' } },
+            { data: { source: '0', target: '7' } },
+            { data: { source: '0', target: '2' } },
+            { data: { source: '1', target: '3' } },
+            { data: { source: '1', target: '4' } },
+            { data: { source: '2', target: '5' } },
+            { data: { source: '2', target: '1' } },
+            { data: { source: '3', target: '6' } }
+        ];
+
+        const cy = cytoscape({
+            container: document.getElementById('graph-container'),
+            elements: elements,
+            style: [
+                {
+                    selector: 'node',
+                    style: {
+                        'background-color': '#007BFF',
+                        'label': 'data(label)',
+                        'color': '#fff',
+                        'text-valign': 'center',
+                        'text-halign': 'center',
+                        'font-size': '16px'
+                    }
+                },
+                {
+                    selector: 'edge',
+                    style: {
+                        'width': 3,
+                        'line-color': '#ccc',
+                        'target-arrow-color': '#ccc',
+                        'target-arrow-shape': 'triangle'
+                    }
+                },
+                {
+                    selector: '.highlighted',
+                    style: {
+                        'background-color': 'orange',
+                        'line-color': 'orange',
+                        'target-arrow-color': 'orange'
+                    }
+                }
+            ],
+            layout: {
+                name: 'circle'
+            }
+        });
+
+        cy.layout({ name: 'circle' }).run();
+        cy.resize();
+        cy.fit();
+
+        function resetGraph() {
+            cy.elements().removeClass('highlighted');
+            document.getElementById('status').innerText = "Graph reset!";
+        }
+
+        function highlightTraversal(traversal, algorithm) {
+            let step = 0;
+            document.getElementById('status').innerText = `${algorithm} Started...`;
+
+            const interval = setInterval(() => {
+                if (step < traversal.length) {
+                    const nodeId = traversal[step];
+                    cy.getElementById(nodeId).addClass('highlighted');
+                    document.getElementById('status').innerText = `Step ${step + 1}: Visiting Node ${nodeId}`;
+                    step++;
+                } else {
+                    clearInterval(interval);
+                    document.getElementById('status').innerText = `${algorithm} Completed!`;
+                }
+            }, 800);
+        }
+
+        async function startDFS() {
+            resetGraph();
+            const response = await fetch('/api/dfs?start=2');
+            const data = await response.json();
+            highlightTraversal(data.order, "DFS");
+        }
+
+        async function startBFS() {
+            resetGraph();
+            const response = await fetch('/api/bfs?start=2');
+            const data = await response.json();
+            highlightTraversal(data.order, "BFS");
+        }
+    </script>
+</body>
+</html>

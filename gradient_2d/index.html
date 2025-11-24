@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Mô phỏng Gradient Descent</title>
+  <style>
+    body { font-family: sans-serif; text-align: center; }
+    canvas { border: 1px solid #333; margin: 20px; }
+  </style>
+</head>
+<body>
+  <h2>Gradient Descent mô phỏng</h2>
+  <label>Learning rate: <input type="number" id="lr" step="0.1" value="0.2"></label>
+  <button onclick="startGD()">Bắt đầu</button>
+  <canvas id="gdCanvas" width="600" height="400"></canvas>
+
+  <script>
+    let gdHistory = [];
+    let gdIndex = 0;
+  
+    async function startGD() {
+      const lr = parseFloat(document.getElementById("lr").value);
+  
+      const res = await fetch("/gradient_descent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lr: lr, steps: 50 }) // steps nhiều hơn để dễ thấy dao động
+      });
+      gdHistory = await res.json();
+      gdIndex = 0;
+  
+      drawGradientDescent();
+    }
+  
+    function drawGradientDescent() {
+      const canvas = document.getElementById("gdCanvas");
+      const ctx = canvas.getContext("2d");
+  
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+      // Vẽ đồ thị f(x) = 0.5 * x^2
+      ctx.beginPath();
+      ctx.strokeStyle = "blue";
+      for (let i = -300; i <= 300; i++) {
+        let xVal = i / 50;
+        let yVal = 0.5 * xVal * xVal;
+        let px = 300 + xVal * 50;
+        let py = 200 - yVal * 20;
+        if (i === -300) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+  
+      // Vẽ đường đi viên bi (quỹ đạo)
+      ctx.beginPath();
+      ctx.strokeStyle = "red";
+      for (let i = 0; i <= gdIndex; i++) {
+        const {x, y} = gdHistory[i];
+        let px = 300 + x * 50;
+        let py = 200 - y * 20;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+  
+      // Vẽ viên bi tại vị trí hiện tại
+      if (gdIndex < gdHistory.length) {
+        const {x, y} = gdHistory[gdIndex];
+        let px = 300 + x * 50;
+        let py = 200 - y * 20;
+        ctx.beginPath();
+        ctx.arc(px, py, 8, 0, 2 * Math.PI);
+        ctx.fillStyle = "red";
+        ctx.fill();
+  
+        gdIndex++;
+        setTimeout(drawGradientDescent, 500);
+      }
+    }
+  </script>
+  
+</body>
+</html>

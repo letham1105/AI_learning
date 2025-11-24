@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>KNN Interactive Demo</title>
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+  <style>
+    body { text-align: center; font-family: sans-serif; background: #f7f9fc; }
+    #plot { width: 90%; height: 600px; margin: auto; }
+    input { padding: 5px; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <h2>KNN Visualization</h2>
+  <label for="k">Chọn số hàng xóm K:</label>
+  <input type="number" id="k" min="1" max="30" value="5">
+  <div id="plot"></div>
+
+  <script>
+    let X = [], y = [];
+    let redPoint = { x: 0, y: 0 };
+    let lines = [];
+    let dragging = false;
+    
+    async function loadData() {
+      const res = await fetch('/data');
+      const result = await res.json();
+      X = result.X;
+      y = result.y;
+      drawPlot();
+    }
+    
+    async function predict() {
+      const k = parseInt(document.getElementById('k').value);
+      const res = await fetch('/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ point: [redPoint.x, redPoint.y], k })
+      });
+      const data = await res.json();
+      const color = data.prediction === 0 ? 'blue' : 'green';
+    
+      // Cập nhật màu điểm dự đoán
+      Plotly.restyle('plot', { 'marker.color': [[color]] }, [2]);
+    
+      // Xoá các đường cũ
+      for (let i of lines) Plotly.deleteTraces('plot', i);
+      lines = [];
+    
+      // Vẽ lại k hàng xóm gần nhất
+      data.neighbors.forEach(p => {
+        const trace = {
+          x: [redPoint.x, p[0]],
+          y: [redPoint.y, p[1]],
+          mode: 'lines',
+          line: { color: 'gray', dash: 'dot' },
+          showlegend: false
+        };
+        Plotly.addTraces('plot', trace).then(idx => lines.push(idx));
+      });
+    }
+    
+    function drawPlot() {
+      const class0 = X.filter((_, i) => y[i] === 0);
+      const class1 = X.filter((_, i) => y[i] === 1);
+    
+      const trace0 = {
+        x: class0.map(p => p[0]),
+        y: class0.map(p => p[1]),
+        mode: 'markers',
+        name: 'Class 0',
+        marker: { color: 'blue', size: 6, opacity: 0.6 }
+      };
+    
+      const trace1 = {
+        x: class1.map(p => p[0]),
+        y: class1.map(p => p[1]),
+        mode: 'markers',
+        name: 'Class 1',
+        marker: { color: 'green', size: 6, opacity: 0.6 }
+      };
+    
+      const point = {
+        x: [redPoint.x],
+        y: [redPoint.y],
+        mode: 'markers',
+        name: 'Điểm dự đoán',
+        marker: { color: 'red', size: 14, symbol: 'circle' }
+      };
+    
+      const layout = {
+        xaxis: { range: [-4, 4] },
+        yaxis: { range: [-4, 4] },
+        dragmode: false,
+        hovermode: false
+      };
+    
+      Plotly.newPlot('plot', [trace0, trace1, point], layout);
+     
+    
+      // === Click để di chuyển nhanh ===
+      plot.on('plotly_click', data => {
+        redPoint.x = data.points[0].x;
+        redPoint.y = data.points[0].y;
+        Plotly.restyle('plot', { x: [[redPoint.x]], y: [[redPoint.y]] }, [2]);
+        predict();
+      });
+    
+      document.getElementById('k').addEventListener('change', predict);
+    }
+    
+    loadData();
+    </script>
+    
+</body>
+</html>

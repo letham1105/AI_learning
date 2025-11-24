@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Diet Menu Optimizer</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; max-width: 900px; margin: auto; }
+    h1 { color: darkgreen; }
+    h2 { margin-top: 40px; color: #444; }
+    #result { margin-top: 20px; padding: 15px; border: 1px solid #ccc; background: #f9f9f9; }
+    button { padding: 10px 20px; background: darkgreen; color: white; border: none; cursor: pointer; margin-top: 10px; }
+    table { border-collapse: collapse; width: 100%; margin-top: 15px; }
+    th, td { border: 1px solid #aaa; padding: 8px; text-align: center; }
+    th { background-color: #eee; }
+    ul { padding-left: 20px; }
+    details { margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+
+  <h1>Diet Menu Optimizer</h1>
+
+  <h2>Đề bài toán</h2>
+  <p>
+    Thiết kế một chương trình tối ưu thực đơn ăn kiêng trong ngày sao cho:
+  </p>
+  <ul>
+    <li>Tổng calo từ <strong>1800 đến 2000 kcal</strong></li>
+    <li>Tổng protein tối thiểu <strong>50g</strong></li>
+    <li><strong>Chi phí càng thấp càng tốt</strong></li>
+  </ul>
+  <p>
+    Sử dụng thuật toán <strong>Tiến hóa (Evolutionary Computation)</strong> để tự động tìm tổ hợp món ăn phù hợp nhất từ danh sách cho trước.
+  </p>
+
+  <h2>Danh sách món ăn</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>STT</th>
+        <th>Tên món</th>
+        <th>Calo</th>
+        <th>Protein (g)</th>
+        <th>Giá (nghìn VND)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>1</td><td>Ức gà</td><td>200</td><td>30</td><td>20</td></tr>
+      <tr><td>2</td><td>Cơm trắng</td><td>250</td><td>4</td><td>5</td></tr>
+      <tr><td>3</td><td>Trứng luộc</td><td>70</td><td>6</td><td>4</td></tr>
+      <tr><td>4</td><td>Sữa chua</td><td>100</td><td>5</td><td>6</td></tr>
+      <tr><td>5</td><td>Bông cải xanh</td><td>50</td><td>3</td><td>3</td></tr>
+      <tr><td>6</td><td>Cá hồi</td><td>300</td><td>25</td><td>30</td></tr>
+      <tr><td>7</td><td>Yến mạch</td><td>150</td><td>5</td><td>6</td></tr>
+      <tr><td>8</td><td>Chuối</td><td>90</td><td>1</td><td>3</td></tr>
+    </tbody>
+  </table>
+
+  <button onclick="optimizeMenu()">Tối ưu thực đơn</button>
+
+  <div id="result"></div>
+
+  <h2>Phương pháp giải</h2>
+  <ul>
+    <li>Khởi tạo ngẫu nhiên 20 thực đơn (cá thể), mỗi thực đơn là một tổ hợp các món ăn</li>
+    <li>Tính toán calo, protein, chi phí và điểm fitness cho từng thực đơn</li>
+    <li>Chọn lọc các cá thể có điểm fitness cao nhất (top 6)</li>
+    <li>Dùng <strong>lai ghép</strong> giữa các cá thể cha mẹ để tạo ra thế hệ mới</li>
+    <li>Thêm <strong>đột biến ngẫu nhiên</strong> vào con để tạo đa dạng</li>
+    <li>Lặp lại quá trình trong nhiều thế hệ (tối đa 50 vòng, có thể dừng sớm nếu hội tụ)</li>
+    <li>Trả về thực đơn tốt nhất có điểm fitness cao nhất, đạt điều kiện về calo và protein</li>
+  </ul>
+
+  <script>
+    function optimizeMenu() {
+      fetch("/api/optimize")
+        .then(res => res.json())
+        .then(data => {
+          let html = `<h3>Quá trình tiến hóa:</h3>`;
+          data.history.forEach(gen => {
+            html += `
+              <details>
+                <summary>Thế hệ ${gen.generation} - Fitness: ${gen.fitness}</summary>
+                <ul>${gen.menu.map(item => `<li>${item}</li>`).join('')}</ul>
+                <p><strong>Calo:</strong> ${gen.calo} kcal | <strong>Protein:</strong> ${gen.protein} g | <strong>Chi phí:</strong> ${gen.cost}k</p>
+              </details>
+            `;
+          });
+
+          html += `
+            <h3>Thực đơn tối ưu nhất:</h3>
+            <ul>${data.best.menu.map(item => `<li>${item}</li>`).join('')}</ul>
+            <p><strong>Tổng Calo:</strong> ${data.best.calo} kcal</p>
+            <p><strong>Protein:</strong> ${data.best.protein} g</p>
+            <p><strong>Chi phí:</strong> ${data.best.cost}k VND</p>
+            <p><strong>Điểm Fitness:</strong> ${data.best.fitness}</p>
+          `;
+
+          document.getElementById("result").innerHTML = html;
+        });
+    }
+  </script>
+
+</body>
+</html>
